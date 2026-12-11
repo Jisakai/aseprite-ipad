@@ -1,0 +1,55 @@
+name: Build unsigned iPad IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "src/**"
+      - "data/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/ios-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: brew install cmake ninja
+
+      - name: Build iOS dependencies
+        run: bash ios/build.sh deps
+
+      - name: Build unsigned iPad app
+        run: bash ios/build.sh ninja
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="../build-ios/bin/Aseprite.app"
+          test -d "$APP_PATH"
+          mkdir -p package/Payload
+          ditto "$APP_PATH" package/Payload/Aseprite.app
+          (
+            cd package
+            /usr/bin/zip -qry ../Aseprite-unsigned.ipa Payload
+          )
+
+      - name: Upload IPA to workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aseprite-iPad-unsigned-IPA
+          path: Aseprite-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 1
